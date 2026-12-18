@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neon Tag printables</title>
+<meta name="claude:search" content="Printable sheets for the Neon Tag phone laser tag game: QR pickup markers for health, ammo, shield and double damage, plus solid colour chest patches for players whose shirts are too plain for the camera.">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 "Chakra Petch",system-ui,sans-serif;background:#fff;color:#06232a}
+header,section{max-width:900px;margin:0 auto;padding:20px 20px 4px}
+h1{font-size:36px;line-height:1.05;margin:0 0 6px}
+h2{font-size:24px;margin:18px 0 6px}
+p{margin:0 0 10px;max-width:62ch}
+button{font:inherit;font-weight:700;border:0;border-radius:999px;background:#06232a;color:#c6ff3d;padding:12px 26px;min-height:48px;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:8px 0 20px}
+.mk{border:4px solid var(--c);border-radius:18px;padding:16px;text-align:center;break-inside:avoid}
+.mk svg{width:100%;max-width:300px;height:auto}
+.mk b{display:block;font-size:26px;margin-top:6px}
+.patch{break-inside:avoid;text-align:center}
+.patch div{aspect-ratio:1.4;border-radius:14px;background:var(--c);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.patch b{display:block;margin-top:6px}
+.pb{break-before:page}
+@media(max-width:560px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media print{header button,.np{display:none}section{padding:0}.grid{gap:10mm}}
+</style></head><body>
+<header>
+  <h1>Neon Tag printables</h1>
+  <p>Two sheets: pickup markers to stick around the room, and colour patches for anyone whose shirt is too plain for the camera.</p>
+  <button id="pr">Print</button>
+</header>
+<section>
+  <h2>Pickup markers</h2>
+  <p class="np">Stick these at chest height around the living room. Point your camera at one during a match to grab it. Each recharges for 45 seconds after anyone takes it.</p>
+  <div class="grid" id="qr"></div>
+</section>
+<section class="pb">
+  <h2>Colour patches</h2>
+  <p class="np">For black, white, grey or patterned shirts. Each player takes a different colour, pins it flat on their chest, then taps Scan my shirt in the game while wearing it. Print in colour on thick paper.</p>
+  <div class="grid" id="patches"></div>
+</section>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+{
+const items=[['health','Health','+40 health','#7fbf1f'],['ammo','Ammo','Full clip and one grenade','#d9a21f'],['shield','Shield','Instant shield','#13b3a3'],['power','Power','Double damage for 10 seconds','#e0306c']];
+document.getElementById('qr').innerHTML=items.map(([id,n,d,c])=>{let svg='';try{const q=qrcode(0,'H');q.addData('NEONTAG:'+id);q.make();svg=q.createSvgTag({cellSize:10,margin:2,scalable:true})}catch(e){svg='<p>QR library failed to load. Check your internet and reload.</p>'}
+  return `<div class="mk" style="--c:${c}">${svg}<b style="color:${c}">${n}</b><span>${d}</span></div>`}).join('');
+const patches=[['Red','#e3172b'],['Orange','#ff7a00'],['Yellow','#ffd400'],['Green','#12b347'],['Blue','#1f63ff'],['Purple','#8f2bff']];
+document.getElementById('patches').innerHTML=patches.map(([n,c])=>`<div class="patch" style="--c:${c}"><div></div><b>${n}</b></div>`).join('');
+document.getElementById('pr').addEventListener('click',()=>window.print());
+}
+</script>
+</body></html>
