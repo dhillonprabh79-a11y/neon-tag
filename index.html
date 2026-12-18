@@ -460,7 +460,7 @@ function readiness(cfg){const n=roster.length;if(n<2)return{ok:false,why:'Waitin
   const un=roster.filter(r=>r.h==null);if(un.length)return{ok:false,why:un.map(r=>r.nm).join(', ')+' still need'+(un.length>1?'':'s')+' to scan a shirt.'};
   for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(hdist(roster[i].h,roster[j].h)<30)return{ok:false,why:`${roster[i].nm} and ${roster[j].nm} have similar colours. One of them should change shirt or use a patch.`};
   return{ok:true}}
-function renderSquadState(){const linked=isHost||!!hostConn;$('sqIdle').hidden=linked;$('sqLinked').hidden=!linked;if(linked)$('sqCode').textContent=($('code').value||'').toUpperCase();if(!isHost)$('qrBox').hidden=true}
+function renderSquadState(){const linked=isHost||!!hostConn;$('sqIdle').hidden=linked;$('sqLinked').hidden=!linked;if(linked)$('sqCode').textContent=(isHost&&myId==='solo')||(!isHost&&!roster.length)?'Connecting…':($('code').value||'').toUpperCase();if(!isHost)$('qrBox').hidden=true}
 $('sqLeave').addEventListener('click',()=>{try{peer&&peer.destroy()}catch(e){}peer=null;gconns.clear();hostConn=null;isHost=false;roster=[];myId='solo';$('qrBox').hidden=true;st('Left the squad. Host or join again.');renderRoster()});
 function renderRoster(){const cfg=isHost?curCfg():hostCfg,ul=$('pl');ul.textContent='';
   for(const r of roster){const li=document.createElement('li'),i=document.createElement('i'),t=document.createElement('span'),em=document.createElement('em');
