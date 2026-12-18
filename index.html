@@ -76,6 +76,16 @@ button,input,select,a{font:inherit;color:inherit}button{cursor:pointer}button:di
 .ic .cd{position:absolute;inset:0;background:conic-gradient(rgba(255,255,255,.22) var(--p,0%),transparent 0)}
 #fire{pointer-events:auto;flex:none;width:96px;height:96px;border-radius:50%;border:0;background:var(--hot);box-shadow:0 8px 22px rgba(0,0,0,.45),inset 0 -6px 0 rgba(0,0,0,.18);display:grid;place-items:center;touch-action:none}
 #fire:active{transform:scale(.94)}
+@media (orientation:landscape) and (max-height:560px){
+  .top{grid-template-columns:minmax(0,250px) auto minmax(0,230px);justify-content:space-between}
+  #hpN{font-size:24px}#clock{font-size:18px}
+  #acts{grid-template-columns:repeat(4,48px)}.ic{width:48px;height:48px}
+  #fire{width:84px;height:84px}
+  #feed{bottom:calc(98px + env(safe-area-inset-bottom))}
+  #msg{top:24%}
+  #gun{bottom:calc(96px + env(safe-area-inset-bottom));width:min(24vw,170px);right:max(0px,env(safe-area-inset-right))}
+}
+#dbg{position:fixed;right:6px;top:calc(110px + env(safe-area-inset-top));z-index:9;background:rgba(0,0,0,.75);color:#c6ff3d;font:11px/1.35 ui-monospace,monospace;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:pre}
 </style>
 <div id="hud">
   <div class="top">
@@ -191,8 +201,9 @@ h3{font-size:.8em;margin:14px 0 8px;color:var(--dim);font-weight:600}
           <label>Your flash<button class="b2" id="testF" style="min-height:44px">Test flash</button></label>
           <label class="ck"><input type="checkbox" id="pickC" checked> Pickup markers</label>
           <label class="ck"><input type="checkbox" id="voiceC" checked> Announcer</label>
+          <label class="ck"><input type="checkbox" id="motionC" checked> Motion controls</label>
         </div>
-        <p class="fine" id="ft">Print the pickup markers and colour patches from <a href="markers.html" target="_blank" rel="noopener">this page</a>.</p>
+        <p class="fine" id="ft">Motion controls: point the phone at the floor to reload, at the ceiling for a shield, and flick it forward to throw a grenade. Print the pickup markers and colour patches from <a href="markers.html" target="_blank" rel="noopener">this page</a>.</p>
       </div>
       <p class="fine" id="scanM">Play in an open space with your eyes up, and clear the floor first. <a href="drones.html">Drone co-op mode</a></p>
     </section>
@@ -238,8 +249,11 @@ const $=i=>document.getElementById(i);
 const vid=$('v'),cv=$('o'),cx=cv.getContext('2d');
 let W=0,H=0;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
-function resize(){const d=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0)}
+function resize(){const d=Math.min(2,devicePixelRatio||1);W=document.documentElement.clientWidth||innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0)}
 addEventListener('resize',resize);resize();
+function relayout(){try{window.scrollTo(0,0)}catch(e){}const r=document.documentElement;r.style.height='99.9%';void r.offsetHeight;r.style.height='';resize();requestAnimationFrame(resize);setTimeout(resize,250);setTimeout(resize,700)}
+addEventListener('orientationchange',relayout);try{screen.orientation&&screen.orientation.addEventListener('change',relayout)}catch(e){}
+if(window.visualViewport)visualViewport.addEventListener('resize',()=>{if(Math.abs(visualViewport.width-W)>2||Math.abs(visualViewport.height-H)>40)relayout()});
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ---------- colour helpers ---------- */
@@ -423,7 +437,7 @@ function hostRoster(){roster=[rosterMe(),...roster.filter(r=>r.id!==myId)];hostC
 function hostRecv(c,m){if(!m||typeof m!=='object')return;m.from=c.peer;
   if(m.t==='hi'){const e=cleanRoster([{...m,id:c.peer}])[0];if(!e)return;const i=roster.findIndex(r=>r.id===c.peer);if(i>=0)roster[i]=e;else roster.push(e);hostRoster();return}
   if(m.to==='all'){for(const[id,o]of gconns)if(id!==c.peer)raw(o,m);onMsg(m)}else if(m.to===myId)onMsg(m);else raw(gconns.get(m.to),m)}
-async function link(host){audio();camera();const want=($('code').value||'').trim().toUpperCase();if(!host&&want.length<4){st('Type the 4-letter code, or tap Scan QR.');return}
+async function link(host){audio();motion();camera();const want=($('code').value||'').trim().toUpperCase();if(!host&&want.length<4){st('Type the 4-letter code, or tap Scan QR.');return}
   st('Connecting…');try{await loadPeer()}catch(e){st('Could not load the link service. Check your internet.');return}
   if(peer){try{peer.destroy()}catch(e){}}gconns.clear();hostConn=null;roster=[];isHost=host;$('qrBox').hidden=true;renderRoster();
   const code=host?Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join(''):want;
@@ -469,7 +483,7 @@ function renderRoster(){const cfg=isHost?curCfg():hostCfg,ul=$('pl');ul.textCont
     em.textContent=[cfg&&cfg.teams?'Team '+r.team:'',r.h==null?'no shirt scan':clash?'colour too close':hueName(r.h)].filter(Boolean).join(' · ');if(r.h==null||clash)em.className='bad';
     li.append(i,t,em);ul.append(li)}
   $('sqCount').textContent=roster.length?roster.length+' of 4':'';
-  const guest=!isHost&&hostConn;for(const el of $('matchGrid').querySelectorAll('select:not(#teamSel),input:not(#voiceC)'))el.disabled=!!guest;
+  const guest=!isHost&&hostConn;for(const el of $('matchGrid').querySelectorAll('select:not(#teamSel),input:not(#voiceC):not(#motionC)'))el.disabled=!!guest;
   $('matchWho').textContent=guest?'Set by the host':isHost?'You\u2019re hosting':'Host sets this';
   if(guest&&hostCfg){$('modeSel').value=hostCfg.mode;renderNum();$('numSel').value=String(hostCfg.n);$('teamsSel').value=hostCfg.teams?'teams':'ffa';$('detSel').value=hostCfg.det;$('pickC').checked=hostCfg.pk}
   const go=$('go'),why=$('why'),say2=t=>{why.textContent=t||'';why.hidden=!t};if(M.mode!=='menu')return;
@@ -520,12 +534,12 @@ function begin(cfg,at){if(!camOn)camera();if(cfg.pk)loadQR();if(cfg.det==='body'
   M.prac=false;M.cfg=cfg;enterGame();$('opps').style.visibility='visible';
   $('mode').textContent=(cfg.teams?'Teams · ':'')+(cfg.mode==='duel'?'First to '+cfg.n:cfg.mode==='timed'?cfg.n+' min':'Last standing');
   M.mode='count';M.warned=false;M.at=at;M.end=cfg.mode==='timed'?at+cfg.n*60000:0;M.lastBeep=4;sendSt()}
-async function startMatch(){audio();if(!isHost)return;const cfg=curCfg();const rd=readiness(cfg);if(!rd.ok){st(rd.why);return}if(!await camera())return;
+async function startMatch(){audio();motion();if(!isHost)return;const cfg=curCfg();const rd=readiness(cfg);if(!rd.ok){st(rd.why);return}if(!await camera())return;
   if(cfg.det==='flash'&&!roster.every(r=>r.torch)){cfg.det='body';setTimeout(()=>feed('A phone couldn\u2019t use its flash, so this match uses shirt scan'),3600)}
   sendTo('all',{t:'start',cfg});begin(cfg,Date.now()+3500)}
-async function practice(){audio();if(!await camera())return;const dm=$('detSel').value==='flash'?'flash':'body';if(dm==='body')scanner();
+async function practice(){audio();motion();if(!await camera())return;const dm=$('detSel').value==='flash'?'flash':'body';if(dm==='body')scanner();
   M.prac=true;M.cfg={mode:'prac',n:0,det:dm,teams:false,pk:$('pickC').checked};if(M.cfg.pk)loadQR();enterGame();$('opps').style.visibility='hidden';$('mode').textContent='Practice';M.mode='play';
-  msg('Practice',dm==='flash'?'Aim at a phone blinking its flashlight':P.shirt?'Aim at someone. Your own shirt colour gets your name tag':'Aim at someone to see the person scanner work');setTimeout(()=>{if(M.prac)msg('')},2800)}
+  msg('Practice',$('motionC').checked&&mo.on?'Point at the floor to reload, at the ceiling for a shield, flick to throw':dm==='flash'?'Aim at a phone blinking its flashlight':P.shirt?'Aim at someone. Your own shirt colour gets your name tag':'Aim at someone to see the person scanner work');setTimeout(()=>{if(M.prac)msg('')},2800)}
 function endMatch(won){if(M.mode==='menu')return;M.mode='menu';M.trig=false;M.zoom=false;vid.style.transform='';torch(false);$('chip').hidden=true;
   $('hud').style.display='none';$('gun').style.display='none';$('menu').hidden=false;$('scroll').scrollTop=0;
   const acc=M.shots?Math.round(M.hits/M.shots*100):0;
@@ -581,6 +595,21 @@ function takeHit(dmg,head,nade,from){if(M.mode!=='play'||M.hp<=0||M.prac||!SB[fr
 function feed(t){const d=document.createElement('div');d.textContent=t;const f=$('feed');f.prepend(d);while(f.children.length>3)f.lastChild.remove();setTimeout(()=>d.remove(),3300)}
 function msg(a,b){const m=$('msg');m.textContent=a;if(b){const s=document.createElement('small');s.textContent=b;m.append(s)}}
 
+/* ---------- motion controls (gyroscope + accelerometer) ---------- */
+let mo={on:false,asked:false,pitch:0,downT:0,upT:0,armDown:true,armUp:true,lastFlick:0};
+function motion(){if(mo.asked)return;mo.asked=true;
+  const go=()=>{if(mo.on)return;mo.on=true;addEventListener('deviceorientation',onTilt,true);addEventListener('devicemotion',onShake,true)};
+  try{const a=typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission?DeviceOrientationEvent.requestPermission():Promise.resolve('granted');
+    const b=typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission?DeviceMotionEvent.requestPermission():Promise.resolve('granted');
+    Promise.all([a.catch(()=>'denied'),b.catch(()=>'denied')]).then(([x,y])=>{if(x==='granted'||y==='granted')go()})}catch(e){mo.asked=false}}
+function onTilt(e){if(e.beta==null)return;const r=Math.PI/180,b=e.beta*r,g=(e.gamma||0)*r;
+  mo.pitch=Math.asin(clamp(-Math.cos(b)*Math.cos(g),-1,1))/r}
+function onShake(e){const a=e.acceleration;if(!a||a.x==null||!$('motionC').checked||M.mode!=='play'||M.hp<=0)return;
+  const m=Math.hypot(a.x,a.y,a.z),n=performance.now();if(m>24&&n-mo.lastFlick>1500){mo.lastFlick=n;if(M.nades>0&&M.nadeT<=0)grenade()}}
+function motionTick(dt){if(!mo.on||!$('motionC').checked||M.mode!=='play'||M.hp<=0)return;
+  if(mo.pitch<-62){mo.downT+=dt;if(mo.armDown&&mo.downT>.35){mo.armDown=false;if(M.ammo<magOf(M.wep)&&M.rel<=0){reload();feed('Reloading')}}}else{mo.downT=0;if(mo.pitch>-40)mo.armDown=true}
+  if(mo.pitch>62){mo.upT+=dt;if(mo.armUp&&mo.upT>.35){mo.armUp=false;shield()}}else{mo.upT=0;if(mo.pitch<40)mo.armUp=true}}
+
 /* ---------- controls ---------- */
 const fb=$('fire');
 fb.addEventListener('pointerdown',e=>{e.preventDefault();audio();M.trig=true;fire()});
@@ -607,7 +636,7 @@ function update(dt){M.t+=dt;const now=Date.now();
   if(M.mode==='play'&&GUNS[M.wep].auto&&M.trig)fire();
   wantBlink=(testT>0)||(M.mode==='play'&&M.cfg&&M.cfg.det==='flash'&&!M.prac&&M.hp>0);testT=Math.max(0,testT-dt);
   if(wantBlink){blinkT+=dt;if(blinkT>=.2){blinkT=0;torch(!torchOn)}}else if(torchOn)torch(false);
-  if(scanJoin)joinScan();scanShirtTick();
+  motionTick(dt);if(scanJoin)joinScan();scanShirtTick();
   if(M.mode!=='menu'&&M.cfg){if(M.cfg.det==='flash')scanFlash();else detectBody()}}
 function corners(x,y,w,h,c,lw){const l=Math.min(w,h)*.22;cx.strokeStyle=c;cx.lineWidth=lw;cx.beginPath();
   for(const[px,py,sx,sy]of[[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]]){cx.moveTo(px,py+sy*l);cx.lineTo(px,py);cx.lineTo(px+sx*l,py)}cx.stroke()}
@@ -648,8 +677,11 @@ function hud(){const c=M.cfg||{};
   $('am').textContent=M.ammo;$('amx').textContent='/'+magOf(M.wep);$('wn').textContent=M.rel>0?'Reloading…':GUNS[M.wep].n+(M.pow>0?' · 2× '+Math.ceil(M.pow)+'s':'');
   $('nadeN').textContent=M.nades;$('nade').disabled=M.nades<=0||M.nadeT>0;
   $('shCd').style.setProperty('--p',M.shC>0&&M.sh<=0?Math.round(M.shC/shCd()*100)+'%':'0%');$('shield').disabled=M.sh>0||M.shC>0}
-let lastHud=0,last=performance.now();
-function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);draw();if(M.mode!=='menu'&&now-lastHud>100){lastHud=now;hud()}requestAnimationFrame(loop)}
+let lastHud=0,last=performance.now(),lastDbg=0;const DBG=/[?&]debug/.test(location.search);
+if(DBG){const d=document.createElement('div');d.id='dbg';document.body.append(d)}
+function dbg(now){if(!DBG||now-lastDbg<400)return;lastDbg=now;const vv=window.visualViewport;
+  $('dbg').textContent=`inner ${innerWidth}x${innerHeight}\nclient ${document.documentElement.clientWidth}x${document.documentElement.clientHeight}\nvv ${vv?Math.round(vv.width)+'x'+Math.round(vv.height)+' s'+vv.scale.toFixed(2):'-'}\ncanvas ${W}x${H}\norient ${screen.orientation?screen.orientation.type:window.orientation}\nvideo ${vid.videoWidth}x${vid.videoHeight}\npitch ${Math.round(mo.pitch)} motion ${mo.on}`}
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);draw();dbg(now);if(M.mode!=='menu'&&now-lastHud>100){lastHud=now;hud()}requestAnimationFrame(loop)}
 try{$('nm').value=localStorage.getItem('neonTagName')||''}catch(e){}
 renderArmory();renderHist();renderMe();renderRoster();requestAnimationFrame(loop);
 }
