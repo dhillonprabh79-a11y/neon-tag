@@ -177,7 +177,7 @@ cv.addEventListener('pointermove',e=>{if(!pd)return;const dx=e.clientX-pd.x,dy=e
 cv.addEventListener('pointerup',()=>{if(pd&&pd.m<10&&performance.now()-pd.t<300)fire();pd=null});
 cv.addEventListener('pointercancel',()=>pd=null);
 const fb=$('fire');
-fb.addEventListener('pointerdown',e=>{e.preventDefault();S.trig=true;fire()});
+fb.addEventListener('pointerdown',()=>{S.trig=true;fire()});
 ['pointerup','pointerleave','pointercancel'].forEach(t=>fb.addEventListener(t,()=>S.trig=false));
 $('rl').addEventListener('click',reload);
 $('rc').addEventListener('click',()=>{pOff=0;if(gyro){yOff=raw;S.ty=0}else S.ty=0});

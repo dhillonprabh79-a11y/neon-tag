@@ -88,7 +88,7 @@ button,input,select,a{font:inherit;color:inherit}button{cursor:pointer;border-ra
 .rb .bd{position:absolute;right:-3px;top:-3px;min-width:20px;height:20px;padding:0 4px;background:var(--acc);color:var(--accInk);font-size:13px;font-weight:700;line-height:20px;letter-spacing:0;text-shadow:none;text-align:center}
 .rb .cd{position:absolute;inset:3px;border-radius:50%;background:conic-gradient(rgba(255,255,255,.3) var(--p,0%),transparent 0)}
 #fire{right:var(--sr);bottom:var(--sb);width:94px;height:94px;border-width:2px;font-size:17px;font-weight:700;letter-spacing:.16em;padding-left:.16em;touch-action:none}
-#fire::after{content:"";position:absolute;inset:7px;border-radius:50%;border:1px solid rgba(255,255,255,.35)}
+#fire::after{content:"";position:absolute;inset:7px;border-radius:50%;border:1px solid rgba(255,255,255,.35);pointer-events:none}
 #fire.on{background:rgba(255,75,58,.32);border-color:var(--red)}
 #aim{left:var(--sl);bottom:var(--sb);width:74px;height:74px;font-size:15px;font-weight:700;letter-spacing:.16em;padding-left:.16em;touch-action:none}
 #acts{position:absolute;right:calc(var(--sr) + 108px);bottom:var(--sb);display:flex;gap:12px;align-items:flex-end}
@@ -109,6 +109,7 @@ button,input,select,a{font:inherit;color:inherit}button{cursor:pointer;border-ra
   #msg{top:27%}
   #wpn{transform:translateY(-38%)}
 }
+label.hap{position:absolute;inset:0;z-index:2;touch-action:manipulation;-webkit-tap-highlight-color:transparent;border-radius:inherit}label.hap input{position:absolute;width:1px;height:1px;margin:0;visibility:hidden}
 #dbg{position:fixed;right:6px;top:calc(110px + env(safe-area-inset-top));z-index:9;background:rgba(0,0,0,.75);color:var(--acc);font:11px/1.35 ui-monospace,monospace;padding:6px 8px;pointer-events:none;white-space:pre}
 
 /* ---------- menus ---------- */
@@ -431,6 +432,13 @@ let voiceOn=false;
 /* sfx.js synthesises every sound; calls are safe before it loads */
 const sfx=new Proxy({},{get:(_,k)=>(...a)=>{const s=window.SFX;if(s&&typeof s[k]==='function'){try{return s[k](...a)}catch(e){}}}});
 const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
+/* iPhone haptics: Safari plays a haptic tick when a real tap toggles an <input type=checkbox switch>.
+   A transparent label wired to a hidden switch sits on top of each control, so tapping the control
+   taps the label (same technique as the ios-haptics library). Android vibrates through buzz() instead. */
+const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function hapticOn(el){if(!IOS||!el||el.querySelector(':scope>.hap'))return;const l=document.createElement('label');l.className='hap';l.setAttribute('aria-hidden','true');
+  const i=document.createElement('input');i.type='checkbox';i.setAttribute('switch','');i.tabIndex=-1;i.addEventListener('click',e=>e.stopPropagation());l.append(i);
+  if(getComputedStyle(el).position==='static')el.style.position='relative';el.append(l)}
 function say(t){if(!$('voiceC').checked||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=1.08;u.pitch=.85;speechSynthesis.speak(u)}catch(e){}}
 function audio(){if(!voiceOn&&window.speechSynthesis){voiceOn=true;try{speechSynthesis.speak(new SpeechSynthesisUtterance(' '))}catch(e){}}sfx.unlock()}
 
@@ -720,7 +728,7 @@ function motionTick(dt){if(!mo.on||!$('motionC').checked||M.mode!=='play'||M.hp<
 
 /* ---------- controls ---------- */
 const fb=$('fire');
-fb.addEventListener('pointerdown',e=>{e.preventDefault();audio();M.trig=true;fb.classList.add('on');fire()});
+fb.addEventListener('pointerdown',()=>{audio();M.trig=true;fb.classList.add('on');fire()});
 ['pointerup','pointerleave','pointercancel'].forEach(t=>fb.addEventListener(t,()=>{M.trig=false;fb.classList.remove('on')}));
 /* aim: drag anywhere on the camera view to move the crosshair, double-tap to centre it */
 let OX=0,OY=0,drag=null,lastTap=0;
@@ -733,7 +741,7 @@ function endDrag(e){if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=nul
 cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
 /* aim down sights: tap to toggle, or hold and release */
 const ab=$('aim');let adsT0=0,adsWas=false;
-ab.addEventListener('pointerdown',e=>{e.preventDefault();audio();adsWas=M.zoom;adsT0=performance.now();if(!adsWas)setAds(true)});
+ab.addEventListener('pointerdown',()=>{audio();adsWas=M.zoom;adsT0=performance.now();if(!adsWas)setAds(true)});
 ab.addEventListener('pointerup',()=>{if(adsWas||performance.now()-adsT0>280)setAds(false)});
 $('rl').addEventListener('click',reload);
 $('fmode').addEventListener('click',()=>{if(M.mode==='menu')return;toggleFm(M.wep);const on=P.fm[M.wep]==='burst';feed(GUNS[M.wep].n+(on?' · '+BURST[M.wep].n+'-round burst':' · semi-auto'))});
@@ -742,6 +750,7 @@ $('shield').addEventListener('click',shield);
 $('ammo').addEventListener('click',()=>{if(M.mode!=='play'||M.hp<=0)return;const ks=Object.keys(GUNS).filter(k=>P.own[k]);if(ks.length<2){feed('Buy more guns in Loadout');return}setWep(ks[(ks.indexOf(M.wep)+1)%ks.length]);M.rel=.5;sfx.swap()});
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.code==='Space'){e.preventDefault();M.trig=true;fire()}if(e.code==='KeyR')reload();if(e.code==='KeyG')grenade();if(e.code==='KeyF')shield();if(e.code==='KeyE')setAds(!M.zoom);if(e.code==='KeyB')$('fmode').click()});
 addEventListener('keyup',e=>{if(e.code==='Space')M.trig=false});
+for(const id of['fire','aim','rl','nade','shield','fmode','ammo','quit'])hapticOn($(id));
 
 /* ---------- loop ---------- */
 function update(dt){M.t+=dt;const now=Date.now();
