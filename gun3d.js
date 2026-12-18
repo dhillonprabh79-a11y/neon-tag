@@ -447,8 +447,9 @@ class Showcase {
 let fp = null, sc = null;
 const api = {
   ok: true,
-  game(canvas) { if (!fp) fp = new FPView(canvas); return fp; },
-  showcase(canvas) { if (!sc) sc = new Showcase(canvas); return sc; },
+  err: '',
+  game(canvas) { if (!fp) { try { fp = new FPView(canvas); } catch (e) { api.err = 'game: ' + (e && e.message || e); throw e; } } return fp; },
+  showcase(canvas) { if (!sc) { try { sc = new Showcase(canvas); } catch (e) { api.err = 'hero: ' + (e && e.message || e); throw e; } } return sc; },
   setWeapon(id) { fp && fp.setWeapon(id); },
   show(on) { if (fp) { fp.visible = on; if (on) fp.resize(); } },
   resize() { fp && fp.resize(); },

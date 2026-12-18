@@ -789,9 +789,10 @@ function hud(){const c=M.cfg||{},pct=clamp(M.hp/M.mhp*100,0,100);
   $('nadeN').textContent=M.nades;$('nade').disabled=M.nades<=0||M.nadeT>0;
   $('shCd').style.setProperty('--p',M.shC>0&&M.sh<=0?Math.round(M.shC/shCd()*100)+'%':'0%');$('shield').disabled=M.sh>0||M.shC>0}
 let lastHud=0,last=performance.now(),lastDbg=0;const DBG=/[?&]debug/.test(location.search);
+let GL2='?';try{GL2=!!document.createElement('canvas').getContext('webgl2')}catch(e){GL2=false}
 if(DBG){const d=document.createElement('div');d.id='dbg';document.body.append(d)}
 function dbg(now){if(!DBG||now-lastDbg<400)return;lastDbg=now;const vv=window.visualViewport;
-  $('dbg').textContent=`inner ${innerWidth}x${innerHeight}\nclient ${document.documentElement.clientWidth}x${document.documentElement.clientHeight}\nvv ${vv?Math.round(vv.width)+'x'+Math.round(vv.height)+' s'+vv.scale.toFixed(2):'-'}\ncanvas ${W}x${H}\norient ${screen.orientation?screen.orientation.type:window.orientation}\nvideo ${vid.videoWidth}x${vid.videoHeight}\npitch ${Math.round(mo.pitch)} motion ${mo.on}`}
+  $('dbg').textContent=`inner ${innerWidth}x${innerHeight}\nclient ${document.documentElement.clientWidth}x${document.documentElement.clientHeight}\nvv ${vv?Math.round(vv.width)+'x'+Math.round(vv.height)+' s'+vv.scale.toFixed(2):'-'}\ncanvas ${W}x${H}\norient ${screen.orientation?screen.orientation.type:window.orientation}\nvideo ${vid.videoWidth}x${vid.videoHeight}\npitch ${Math.round(mo.pitch)} motion ${mo.on}\n3d ${window.G3D?(window.G3D.err||'ok'):'not loaded'} webgl2 ${GL2}`}
 function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);if(M.mode!=='menu'){if(Math.abs(OX)>W*.42||Math.abs(OY)>H*.36)setAim(OX,OY);GX.aim(aimX()/W*2-1,1-aimY()/H*2)}draw();dbg(now);if(M.mode!=='menu'&&now-lastHud>100){lastHud=now;hud()}requestAnimationFrame(loop)}
 try{$('nm').value=localStorage.getItem('neonTagName')||''}catch(e){}
 function init3d(){if(!window.G3D||init3d.done)return;init3d.done=true;GX.game($('gl'));GX.showcase($('heroGl'));GX.hero(P.wep);GX.heroVisible($('menu').hidden?false:!$('t-play').hidden);
