@@ -146,7 +146,7 @@ const ORB={heal:{c:'#c6ff3d',l:'+'},rapid:{c:'#ff3d7f',l:'R'},shield:{c:'#3df5e0
 
 const S={on:false,yaw:0,pitch:0,ty:0,tp:0,hp:100,sh:0,score:0,ammo:12,max:12,rel:0,cd:0,trig:false,combo:0,rapid:0,flash:0,shake:0,hm:0,kills:0,shots:0,hits:0,best:0,t:0,nm:''};
 let G=null,en=[],parts=[],beams=[],orbs=[],dead=new Set(),myK=[],imgs=[];
-let gyro=false,cam=false,raw=0,yOff=0,room=null,peers=[],sensorsTried=false;
+let gyro=false,cam=false,raw=0,yOff=0,pOff=0,rawP=0,room=null,peers=[],sensorsTried=false;
 const keys={};
 
 /* ---------- audio ---------- */
@@ -160,7 +160,7 @@ const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
 function onOri(e){if(e.alpha==null)return;const r=Math.PI/180,a=e.alpha*r,b=e.beta*r,g=(e.gamma||0)*r,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(g),sg=Math.sin(g);
   const fx=-ca*sg-sa*sb*cg,fy=-sa*sg+ca*sb*cg,fz=-cb*cg;
   raw=Math.atan2(fx,fy)/r;if(!gyro){gyro=true;yOff=raw}
-  S.ty=wrap(raw-yOff);S.tp=clamp(Math.asin(clamp(fz,-1,1))/r,-60,70)}
+  rawP=Math.asin(clamp(fz,-1,1))/r;S.ty=wrap(raw-yOff);S.tp=clamp(rawP+pOff,-60,70)}
 async function sensors(){
   let pO=Promise.resolve('granted'),pC=Promise.resolve(null);
   try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)pO=DeviceOrientationEvent.requestPermission().catch(()=>'denied')}catch(e){pO=Promise.resolve('denied')}
@@ -173,14 +173,14 @@ async function sensors(){
 /* ---------- input ---------- */
 let pd=null;
 cv.addEventListener('pointerdown',e=>{pd={x:e.clientX,y:e.clientY,t:performance.now(),m:0};try{cv.setPointerCapture(e.pointerId)}catch(_){}});
-cv.addEventListener('pointermove',e=>{if(!pd)return;const dx=e.clientX-pd.x,dy=e.clientY-pd.y;pd.m+=Math.abs(dx)+Math.abs(dy);pd.x=e.clientX;pd.y=e.clientY;if(!gyro){S.ty=wrap(S.ty+dx*.22);S.tp=clamp(S.tp-dy*.22,-35,50)}});
+cv.addEventListener('pointermove',e=>{if(!pd)return;const dx=e.clientX-pd.x,dy=e.clientY-pd.y;pd.m+=Math.abs(dx)+Math.abs(dy);pd.x=e.clientX;pd.y=e.clientY;if(!gyro){S.ty=wrap(S.ty+dx*.22);S.tp=clamp(S.tp-dy*.22,-35,50)}else{yOff=wrap(yOff-dx*.22);pOff=clamp(pOff-dy*.22,-50,50);S.ty=wrap(raw-yOff);S.tp=clamp(rawP+pOff,-60,70)}});
 cv.addEventListener('pointerup',()=>{if(pd&&pd.m<10&&performance.now()-pd.t<300)fire();pd=null});
 cv.addEventListener('pointercancel',()=>pd=null);
 const fb=$('fire');
 fb.addEventListener('pointerdown',e=>{e.preventDefault();S.trig=true;fire()});
 ['pointerup','pointerleave','pointercancel'].forEach(t=>fb.addEventListener(t,()=>S.trig=false));
 $('rl').addEventListener('click',reload);
-$('rc').addEventListener('click',()=>{if(gyro){yOff=raw;S.ty=0}else S.ty=0});
+$('rc').addEventListener('click',()=>{pOff=0;if(gyro){yOff=raw;S.ty=0}else S.ty=0});
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;keys[e.code]=true;if(e.code==='Space'){e.preventDefault();S.trig=true;fire()}if(e.code==='KeyR')reload()});
 addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='Space')S.trig=false});
 
