@@ -270,6 +270,13 @@
       E.todo = plan(); setTimeout(work, 30);
     }
   }
+  // iOS suspends or 'interrupts' the context (camera start, calls, app switch); wake it on any later tap
+  if (typeof document !== 'undefined') {
+    const wake = () => { if (E.ac && E.ac.state !== 'running' && E.ac.state !== 'closed') unlock(); };
+    for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(ev, wake, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  }
+  const state = () => (E.ac ? E.ac.state : 'none') + ' ' + (E.ac ? E.ac.sampleRate : '') + ' ' + (navigator.audioSession ? navigator.audioSession.type : 'nosession') + ' bufs ' + Object.keys(E.B).length;
   function play(name, o = {}) {
     const ac = E.ac; if (!ac || ac.state === 'closed') return null;
     need(name); const list = E.B[name]; if (!list || !list.length) return null;
@@ -301,7 +308,7 @@
   };
   const SFX = {
     syn: SYN,
-    unlock,
+    unlock, state,
     get ready() { return !!E.ac && !E.todo.length; },
     shot(w) { play('shot_' + w, { vol: 0.9 * jit(0.08), rate: jit(0.035) }); },
     hit() { play('hit', { vol: 0.9, rate: jit(0.03) }); },
