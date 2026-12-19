@@ -356,14 +356,18 @@ const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 /* ---------- colour helpers ---------- */
 function rgb2hsv(r,g,b){r/=255;g/=255;b/=255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0;if(d){h=mx===r?60*(((g-b)/d)%6):mx===g?60*((b-r)/d+2):60*((r-g)/d+4);if(h<0)h+=360}return{h,s:mx?d/mx:0,v:mx}}
 function hsv2hex(h,s,v){const f=n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1))))};return'#'+[f(5),f(3),f(1)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-const hdist=(a,b)=>{const d=Math.abs(a-b)%360;return Math.min(d,360-d)};
-function hueName(h){return h<15||h>=345?'Red':h<40?'Orange':h<70?'Yellow':h<160?'Green':h<195?'Teal':h<255?'Blue':h<290?'Purple':'Pink'}
+const NEU={1000:['Black','#2b2b2b'],1100:['Grey','#8c8c8c'],1200:['White','#f0f0f0']};
+const sameN=(a,b)=>a===b||(a>=1100&&b>=1100);
+const hdist=(a,b)=>{if(a>=1000||b>=1000)return sameN(a,b)?0:180;const d=Math.abs(a-b)%360;return Math.min(d,360-d)};
+/* one camera pixel: a hue (0-360) for coloured, 1000/1100/1200 for black/grey/white, null if unclear */
+function pcls(r,g,b){const c=rgb2hsv(r,g,b);if((c.s>=.3&&c.v>=.15)||(c.s>=.42&&c.v>=.1))return c.h;if(c.v<.24)return 1000;if(c.s<.2)return c.v>.7?1200:1100;return null}
+function hueName(h){if(h>=1000)return(NEU[h]||NEU[1000])[0];return h<15||h>=345?'Red':h<40?'Orange':h<70?'Yellow':h<160?'Green':h<195?'Teal':h<255?'Blue':h<290?'Purple':'Pink'}
 /* dominant strong colour in RGBA pixels: best 30° window of saturated pixels */
-function dominant(d){const bins=new Array(36).fill(0),sums=new Array(36).fill(0).map(()=>[0,0,0,0]);let n=0;
-  for(let i=0;i<d.length;i+=4){n++;const c=rgb2hsv(d[i],d[i+1],d[i+2]);if(c.s<.32||c.v<.18)continue;const b=Math.floor(c.h/10)%36;bins[b]++;const a=c.h*Math.PI/180;sums[b][0]+=Math.cos(a);sums[b][1]+=Math.sin(a);sums[b][2]+=c.s;sums[b][3]+=c.v}
+function dominant(d){const neu={},bins=new Array(36).fill(0),sums=new Array(36).fill(0).map(()=>[0,0,0,0]);let n=0;
+  for(let i=0;i<d.length;i+=4){n++;const k=pcls(d[i],d[i+1],d[i+2]);if(k==null)continue;if(k>=1000){neu[k]=(neu[k]||0)+1;continue}const c=rgb2hsv(d[i],d[i+1],d[i+2]);const b=Math.floor(c.h/10)%36;bins[b]++;const a=c.h*Math.PI/180;sums[b][0]+=Math.cos(a);sums[b][1]+=Math.sin(a);sums[b][2]+=c.s;sums[b][3]+=c.v}
   let best=0,bi=0;for(let b=0;b<36;b++){const t=bins[b]+bins[(b+1)%36]+bins[(b+2)%36];if(t>best){best=t;bi=b}}
   let x=0,y=0,s=0,v=0;for(let k=0;k<3;k++){const q=sums[(bi+k)%36];x+=q[0];y+=q[1];s+=q[2];v+=q[3]}
-  const h=((Math.atan2(y,x)*180/Math.PI)+360)%360;return{frac:n?best/n:0,h,s:best?s/best:0,v:best?v/best:0}}
+  const h=((Math.atan2(y,x)*180/Math.PI)+360)%360;let nk=null,nb=0;for(const k in neu)if(neu[k]>nb){nb=neu[k];nk=+k}return{frac:n?best/n:0,h,s:best?s/best:0,v:best?v/best:0,nk,nfrac:n?nb/n:0}}
 
 /* ---------- guns, upgrades, save ---------- */
 const GUNS={
@@ -464,8 +468,8 @@ const scv=document.createElement('canvas');scv.width=scv.height=20;const scx=scv
 function tolFor(r,list){let md=360;for(const o of list)if(o!==r&&o.h!=null)md=Math.min(md,hdist(r.h,o.h));return clamp(md/2-2,10,26)}
 function whoseShirt(b,cands){const x=b.x+b.w*.3,y=b.y+b.h*.26,w=b.w*.4,h=b.h*.24;if(w<4||h<4||!cands.length)return null;try{scx.drawImage(vid,x,y,w,h,0,0,20,20)}catch(e){return null}
   const d=scx.getImageData(0,0,20,20).data,cnt=new Map();for(const c of cands)cnt.set(c,0);
-  for(let i=0;i<d.length;i+=4){const c=rgb2hsv(d[i],d[i+1],d[i+2]);if(c.s<.3||c.v<.15)continue;let best=null,bd=1e9;for(const r of cands){const dh=hdist(c.h,r.h);if(dh<bd){bd=dh;best=r}}if(best&&bd<=best.tol)cnt.set(best,cnt.get(best)+1)}
-  let top=null;for(const [r,n] of cnt)if(!top||n>cnt.get(top))top=r;return top&&cnt.get(top)>=55?top:null}
+  for(let i=0;i<d.length;i+=4){const k=pcls(d[i],d[i+1],d[i+2]);if(k==null)continue;if(k>=1000){for(const r of cands)if(r.h>=1000&&sameN(r.h,k))cnt.set(r,cnt.get(r)+1);continue}let best=null,bd=1e9;for(const r of cands){if(r.h>=1000)continue;const dh=hdist(k,r.h);if(dh<bd){bd=dh;best=r}}if(best&&bd<=best.tol)cnt.set(best,cnt.get(best)+1)}
+  let top=null,ts=0;for(const [r,n] of cnt){const sc=n/(r.h>=1000?150:55);if(sc>ts){ts=sc;top=r}}return ts>=1?top:null}
 function shirtCands(){if(M.prac){const list=P.shirt?[{id:myId,nm:'Your shirt',h:P.shirt.h,hex:P.shirt.hex}]:[];return list.map(r=>({...r,tol:22}))}
   const s=roster.filter(r=>r.h!=null);return s.map(r=>({...r,tol:tolFor(r,s)}))}
 function detectBody(){if(!det||detBusy||vid.readyState<2)return;const now=performance.now();if(now-lastDet<66)return;lastDet=now;detBusy=true;
@@ -507,7 +511,9 @@ function scanShirtTick(){const sv=$('sv');if($('scanShirt').hidden||sv.readyStat
   const mx=W-fr.right,x=(mx-ox)/s,y=(fr.top-oy)/s,w=fr.width/s,h=fr.height/s;
   ssc.width=32;ssc.height=20;try{ssx.drawImage(sv,clamp(x,0,vw-1),clamp(y,0,vh-1),Math.min(w,vw),Math.min(h,vh),0,0,32,20)}catch(e){return}
   const r=dominant(ssx.getImageData(0,0,32,20).data);
-  if(r.frac<.35){ssRes=null;$('ssUse').disabled=true;$('ssSw').style.background='#333';$('ssMsg').textContent='Too plain for the camera to track. Bright solid colours work best. A printed colour patch works too.';return}
+  if(r.frac<.35&&r.nk!=null&&r.nfrac>=.5){const nm=NEU[r.nk];ssRes={h:r.nk,hex:nm[1]};$('ssSw').style.background=nm[1];$('ssUse').disabled=false;const clash=roster.find(o=>o.id!==myId&&o.h!=null&&hdist(o.h,r.nk)<30);
+    $('ssMsg').textContent=nm[0]+' shirt found'+(clash?`. ${clash.nm} has a similar shirt, so hits may mix you up`:'. Works, but a bright colour is tracked more reliably.');return}
+  if(r.frac<.35){ssRes=null;$('ssUse').disabled=true;$('ssSw').style.background='#333';$('ssMsg').textContent='Can\u2019t read one clear colour. Fill the box with just your shirt, in good light. Solid shirts work best.';return}
   const hex=hsv2hex(r.h,Math.max(r.s,.55),Math.max(r.v,.55)),clash=roster.find(o=>o.id!==myId&&o.h!=null&&hdist(o.h,r.h)<30);
   ssRes={h:Math.round(r.h),hex};$('ssSw').style.background=hex;$('ssUse').disabled=false;
   $('ssMsg').textContent=hueName(r.h)+' shirt found'+(clash?`. It\u2019s close to ${clash.nm}\u2019s colour, so hits may mix you up`:'. Looks good.')}
