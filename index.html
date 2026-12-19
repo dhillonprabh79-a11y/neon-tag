@@ -346,7 +346,16 @@ const GX=new Proxy({},{get:(_,k)=>(...a)=>{const g=window.G3D;if(g&&g.ok&&typeof
 const vid=$('v'),cv=$('o'),cx=cv.getContext('2d');
 let W=0,H=0;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
-function resize(){const d=Math.min(2,devicePixelRatio||1);W=document.documentElement.clientWidth||innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0);GX.resize()}
+// Only the overlay backing store changes. Aim, touch and video mapping stay in CSS pixels.
+let overlayCap=2;
+function sizeOverlay(){
+  const d=Math.min(overlayCap,devicePixelRatio||1);
+  const w=Math.round(W*d),h=Math.round(H*d);
+  if(cv.width!==w)cv.width=w;
+  if(cv.height!==h)cv.height=h;
+  cx.setTransform(w/W,0,0,h/H,0,0)
+}
+function resize(){W=document.documentElement.clientWidth||innerWidth;H=innerHeight;sizeOverlay();GX.resize()}
 addEventListener('resize',resize);resize();
 function relayout(){try{window.scrollTo(0,0)}catch(e){}const r=document.documentElement;r.style.height='99.9%';void r.offsetHeight;r.style.height='';resize();requestAnimationFrame(resize);setTimeout(resize,250);setTimeout(resize,700)}
 addEventListener('orientationchange',relayout);try{screen.orientation&&screen.orientation.addEventListener('change',relayout)}catch(e){}
@@ -475,13 +484,29 @@ function shirtCands(){if(M.prac){const list=P.shirt?[{id:myId,nm:'Your shirt',h:
 // Keep the scanner input small. Shirt sampling, aiming and overlays use native video pixels.
 const detCanvas=document.createElement('canvas'),detCtx=detCanvas.getContext('2d',{alpha:false});
 let detectMs=0,checks=0,checksPerSec=0,checksSince=0;
-function detectBody(intervalMs=qualityStep ? 1000/6 : 125){
+// Blend only small, unambiguous movements. Keep dets untouched for hit and shirt tests.
+let outlines=[];
+function smoothOutlines(boxes,previous){
+  const close=(a,b)=>a.pid===b.pid&&
+    Math.max(Math.abs(a.x-b.x),Math.abs(a.x+a.w-b.x-b.w))<.15*Math.min(a.w,b.w)&&
+    Math.max(Math.abs(a.y-b.y),Math.abs(a.y+a.h-b.y-b.h))<.15*Math.min(a.h,b.h);
+  return boxes.map(b=>{
+    const matches=previous.filter(a=>close(a,b));
+    if(matches.length!==1)return b;
+    const a=matches[0];
+    if(boxes.some(other=>other!==b&&close(a,other)))return b;
+    return {pid:b.pid,x:.6*b.x+.4*a.x,y:.6*b.y+.4*a.y,w:.6*b.w+.4*a.w,h:.6*b.h+.4*a.h}
+  })
+}
+function bodyInterval(){return qualityStep ? 1000/6 : 125}
+function detectBody(intervalMs=bodyInterval()){
   if(!det||detBusy||vid.readyState<2)return;
   const now=performance.now(),vw=vid.videoWidth,vh=vid.videoHeight;
   if(!vw||!vh||now-lastDet<intervalMs)return;
   detBusy=true;
   try{
     const w=Math.min(320,vw),h=Math.max(1,Math.round(vh*w/vw));
+    if(now-lastDet>350||detCanvas.width!==w||detCanvas.height!==h)outlines=[];
     if(detCanvas.width!==w)detCanvas.width=w;
     if(detCanvas.height!==h)detCanvas.height=h;
     detCtx.drawImage(vid,0,0,w,h);
@@ -495,6 +520,7 @@ function detectBody(intervalMs=qualityStep ? 1000/6 : 125){
       const box=d.boundingBox,b={x:box.originX*sx,y:box.originY*sy,w:box.width*sx,h:box.height*sy};
       const who=whoseShirt(b,cands);b.pid=who?who.id:null;return b
     })
+    outlines=smoothOutlines(dets,outlines)
   }catch(e){}finally{detBusy=false}
 }
 function vmap(){const vw=vid.videoWidth||1,vh=vid.videoHeight||1,s=Math.max(W/vw,H/vh);return{vw,vh,s,ox:(W-vw*s)/2,oy:(H-vh*s)/2}}
@@ -550,8 +576,22 @@ function renderMe(){const s=P.shirt;$('mySw').style.background=s?s.hex:'transpar
 const PK={health:{n:'Health +40'},ammo:{n:'Full ammo + grenade'},shield:{n:'Instant shield'},power:{n:'Double damage 10s'}};
 let pkCd={},qrLib=null,lastQR=0,lastPkMsg=0,scanJoin=false;const qc=document.createElement('canvas'),qx=qc.getContext('2d',{willReadFrequently:true});
 function loadQR(){if(qrLib)return;qrLib='loading';const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';s.onload=()=>qrLib=window.jsQR||null;s.onerror=()=>qrLib=null;document.head.append(s)}
-function readQR(w){if(typeof qrLib!=='function'||vid.readyState<2||!vid.videoWidth)return null;const tn=performance.now();if(tn-lastQR<280)return null;lastQR=tn;
-  const h=Math.round(w*vid.videoHeight/vid.videoWidth);qc.width=w;qc.height=h;qx.drawImage(vid,0,0,w,h);try{const r=qrLib(qx.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'dontInvert'});return r&&typeof r.data==='string'?r.data:null}catch(e){return null}}
+function readQR(w,interval=280){
+  if(typeof qrLib!=='function'||vid.readyState<2||!vid.videoWidth||!vid.videoHeight)return null;
+  const tn=performance.now(),elapsed=tn-lastQR;
+  if(elapsed<interval)return null;
+  // Give a due body scan priority, but never starve pickups on slow devices.
+  if(!scanJoin&&det&&M.cfg.det==='body'&&tn-lastDet>=bodyInterval()&&elapsed<interval+100)return null;
+  lastQR=tn;
+  const h=Math.round(w*vid.videoHeight/vid.videoWidth);
+  if(qc.width!==w)qc.width=w;
+  if(qc.height!==h)qc.height=h;
+  try{
+    qx.drawImage(vid,0,0,w,h);
+    const r=qrLib(qx.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'dontInvert'});
+    return r&&typeof r.data==='string'?r.data:null
+  }catch(e){return null}
+}
 function scanPickData(t){const id=t.slice(8);if(!PK[id])return;const now=Date.now();
   if(pkCd[id]>now){if(now-lastPkMsg>2500){lastPkMsg=now;feed(PK[id].n+' recharging '+Math.ceil((pkCd[id]-now)/1000)+'s')}return}
   pkCd[id]=now+45000;sendTo('all',{t:'pick',id});applyPick(id)}
@@ -595,7 +635,7 @@ async function link(host){audio();motion();camera();const want=($('code').value|
       hostConn.on('close',()=>{hostConn=null;roster=[];renderRoster();st('The host left. Host or join again.');if(M.mode!=='menu'&&!M.prac)endMatch(null)})}})}
 function showQR(code){const go=()=>{try{const q=window.qrcode(0,'M');q.addData(location.origin+location.pathname+'#join-'+code);q.make();$('qrImg').innerHTML=q.createSvgTag({cellSize:6,margin:2,scalable:true});$('qrBox').hidden=false}catch(e){}};
   if(window.qrcode)return go();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';s.onload=go;document.head.append(s)}
-async function startScan(){audio();if(!await camera())return;loadQR();scanJoin=true;$('menu').hidden=true;$('scanov').hidden=false}
+async function startScan(){audio();if(!await camera())return;loadQR();lastQR=-Infinity;scanJoin=true;$('menu').hidden=true;$('scanov').hidden=false}
 function stopScan(){scanJoin=false;$('scanov').hidden=true;$('menu').hidden=false}
 function joinScan(){const t=readQR(480);const mm=t&&t.match(/#join-([A-Z]{4})$/);if(!mm)return;stopScan();$('code').value=mm[1];sfx.join();buzz(60);link(false)}
 $('hostb').addEventListener('click',()=>link(true));
@@ -793,7 +833,7 @@ function update(dt){M.t+=dt;const now=Date.now();
   if(M.mode==='count'){const s=Math.ceil((M.at-now)/1000);if(s<M.lastBeep&&s>0){M.lastBeep=s;sfx.beep();say(String(s));msg(String(s),'Spread out around the room')}if(now>=M.at){M.mode='play';sfx.go();say('Fight');buzz(120);msg('');feed('Fight!')}}
   if(M.mode==='dead'){M.resp-=dt;msg('Tagged',`Back in ${Math.ceil(M.resp)}s. Move to a new spot`);if(M.resp<=0){say('Back in');sfx.respawn();M.hp=M.mhp;M.prot=3;M.mode='play';M.nades=nadeN();setWep(M.wep);GX.lower(false);setAim(0,0);msg('');sendSt()}}
   if(M.cfg&&M.cfg.mode==='timed'&&M.mode!=='menu'&&M.mode!=='count'){if(!M.warned&&M.end-now<30000){M.warned=true;say('Thirty seconds')}if(now>=M.end){timeUp();return}}
-  if(M.mode==='play'&&M.hp>0&&M.cfg&&M.cfg.pk){const t=readQR(360);if(t&&t.startsWith('NEONTAG:')){lastQR=0;scanPickData(t)}}
+  if(M.mode==='play'&&M.hp>0&&M.cfg&&M.cfg.pk){const t=readQR(360,qualityStep?550:400);if(t&&t.startsWith('NEONTAG:'))scanPickData(t)}
   if(M.q&&M.cd<=0&&M.bl<=0){M.q=0;fire()}
   if(M.bl>0){M.bt-=dt;if(M.bt<=0){const b=BURST[M.wep];if(b&&M.mode==='play'&&M.hp>0&&M.ammo>0&&M.rel<=0&&M.sh<=0){M.bl--;M.bt+=b.gap;shoot(b.f)}else M.bl=0}}
   if(M.mode==='play'&&GUNS[M.wep].auto&&M.trig)fire();
@@ -824,7 +864,9 @@ function scope(X,Y,on){const R=Math.min(W,H)*.45;cx.fillStyle='rgba(0,0,0,.92)';
 let chipKey='';
 function draw(){cx.clearRect(0,0,W,H);placed=[];if(M.mode==='menu')return;const g=GUNS[M.wep],z=M.zoom?g.zoom:1,m=vmap(),t=target(),dm=M.cfg.det,X=aimX(),Y=aimY();let chip=null;
   const sx=x=>X+(x-X)*z,sy=y=>Y+(y-Y)*z;
-  if(dm==='body')for(const b of dets){const x=sx(m.ox+b.x*m.s),y=sy(m.oy+b.y*m.s),bw=b.w*m.s*z,bh=b.h*m.s*z;
+  if(dm==='body')for(let i=0;i<dets.length;i++){
+    const b=dets[i],box=outlines[i]||b;
+    const x=sx(m.ox+box.x*m.s),y=sy(m.oy+box.y*m.s),bw=box.w*m.s*z,bh=box.h*m.s*z;
     const on=t&&!t.flash&&t.x===b.x&&t.y===b.y,who=b.pid?(M.prac?{nm:'You',hex:P.shirt&&P.shirt.hex,id:myId}:roster.find(r=>r.id===b.pid)):null;
     const friend=who&&!M.prac&&M.cfg.teams&&who.team===myTeam()&&who.id!==myId,col=friend?'#4a94ff':who&&who.hex?who.hex:'#bfc2c4';
     corners(x,y,bw,bh,on&&!friend?'#ff4b3a':'rgba(255,255,255,.72)',on?3:1.5);
@@ -861,6 +903,8 @@ let skipFrame=false;
 document.addEventListener('visibilitychange',()=>{skipFrame=true});
 function resetQuality(match){
   qualityStep=avgFrameMs=slowMs=fastMs=0;
+  outlines=[];dets=[];lastDet=-Infinity;lastQR=performance.now();
+  overlayCap=2;sizeOverlay();
   skipFrame=true;
   detectMs=checks=checksPerSec=0;checksSince=performance.now();
   gunRatio=match?1:1.5;GX.quality(gunRatio)
@@ -876,6 +920,7 @@ function trackFrame(ms){
   else if(fastMs>=5000&&qualityStep>0)qualityStep--;
   else return;
   slowMs=fastMs=0;
+  overlayCap=[2,1.5,1][qualityStep];sizeOverlay();
   gunRatio=qualityStep===2 ? 0.75 : 1;GX.quality(gunRatio)
 }
 let lastHud=0,last=performance.now(),lastDbg=0;const DBG=/[?&]debug/.test(location.search);
@@ -888,6 +933,7 @@ function dbg(now){if(!DBG||now-lastDbg<400)return;lastDbg=now;const vv=window.vi
   $('dbg').textContent=`${fps.toFixed(1)} fps · avg ${avgFrameMs.toFixed(1)} ms
 detectForVideo ${detectMs.toFixed(1)} ms
 step ${qualityStep} · ${checksPerSec.toFixed(1)} checks/s
+overlay ${cv.width}×${cv.height} · gun ${GX._fp()?.r.getPixelRatio()??'–'}×
 inner ${innerWidth}x${innerHeight}\nclient ${document.documentElement.clientWidth}x${document.documentElement.clientHeight}\nvv ${vv?Math.round(vv.width)+'x'+Math.round(vv.height)+' s'+vv.scale.toFixed(2):'-'}\ncanvas ${W}x${H}\norient ${screen.orientation?screen.orientation.type:window.orientation}\naudio ${sfx.state()}\nerr ${errN} ${lastErr.slice(0,120)}\nvideo ${vid.videoWidth}x${vid.videoHeight}\npitch ${Math.round(mo.pitch)} motion ${mo.on}\n3d ${window.G3D?(window.G3D.err||'ok'):'not loaded'} webgl2 ${GL2}`}
 let errN=0,errT=0;function oops(where,e){errN++;const m=(e&&(e.message||e.reason&&e.reason.message||e.reason||e))+'';const st=(e&&e.stack||e&&e.error&&e.error.stack||'').split('\n').slice(0,2).join(' | ');lastErr=where+': '+m+(st?' @ '+st:'');try{console.error(where,e)}catch(_){}const el=$('err');if(el&&performance.now()-errT>1500){errT=performance.now();el.textContent='Glitch caught ('+errN+'): '+lastErr.slice(0,160);el.hidden=false;clearTimeout(el._t);el._t=setTimeout(()=>el.hidden=true,8000)}}
 let lastErr='';addEventListener('error',e=>oops('page',e.error||e));addEventListener('unhandledrejection',e=>oops('promise',e.reason||e));
