@@ -202,6 +202,24 @@
     respawn(sr) { const M = mono(sr, 0.6); burst(M, sr, { dur: 0.55, amp: 0.5, tau: 0.2, atk: 0.2, type: 'bp', f: 300, f2: 2600, ftau: 0.2, q: 1.1, seed: 211 }); tone(M, sr, { dur: 0.5, f0: 300, f1: 950, ftau: 0.2, tau: 0.2, atk: 0.15, amp: 0.2, wave: 'tri' }); return st(M, 0.5); },
     win(sr) { const M = mono(sr, 2.4); [293.7, 370, 440, 587.3, 740].forEach((f, k) => tone(M, sr, { t: k * 0.05, dur: 2.2, f0: f, f1: f, tau: 0.9, atk: 0.2, amp: 0.16, wave: 'tri' })); tone(M, sr, { t: 0.02, dur: 1, f0: 440, f1: 587.3, ftau: 0.08, tau: 0.5, atk: 0.02, amp: 0.12, wave: 'saw' }); lowpass(M, sr, 2600); const [L, Rr] = room(M, sr, { er: 0.3, wet: 0.35, size: 0.8 }); return finish(L, Rr, 0.6); },
     lose(sr) { const M = mono(sr, 2.4); [146.8, 220, 349.2].forEach((f, k) => tone(M, sr, { t: k * 0.12, dur: 2.2, f0: f, f1: f * 0.94, ftau: 0.9, tau: 0.8, atk: 0.15, amp: 0.25, wave: 'tri' })); lowpass(M, sr, 1200); const [L, Rr] = room(M, sr, { er: 0.3, wet: 0.35, size: 0.8 }); return finish(L, Rr, 0.55); },
+    droneBoom(sr) {
+      const M = mono(sr, 1.6), r = rng(301);
+      burst(M, sr, { dur: 0.015, amp: 0.8, tau: 0.0025, type: 'hp', f: 1800, seed: 302 });
+      burst(M, sr, { dur: 1.2, amp: 1.3, tau: 0.16, atk: 0.002, type: 'lp', f: 6000, f2: 180, ftau: 0.08, order2: true, seed: 303 });
+      tone(M, sr, { dur: 1.0, f0: 160, f1: 55, ftau: 0.12, tau: 0.22, atk: 0.003, amp: 0.9 });
+      burst(M, sr, { t: 0.003, dur: 0.4, amp: 0.6, tau: 0.06, atk: 0.002, type: 'bp', f: 1100, q: 0.9, seed: 304 });
+      for (let k = 0; k < 18; k++) { const t = 0.05 + Math.pow((r() + 1) / 2, 1.4) * 0.7; click(M, sr, t, [[2400 + (r() + 1) * 2600, 0.012, 1], [6200 + r() * 1200, 0.006, 0.5]], 0.12 * Math.exp(-t * 2), 310 + k); }
+      drive(M, 2.8); const [L, Rr] = room(M, sr, { er: 0.35, wet: 0.3, size: 0.75, damp: 0.4, erf: 2600, whp: 350 }); return finish(L, Rr, 0.95);
+    },
+    zap(sr) { const M = mono(sr, 0.35); burst(M, sr, { dur: 0.03, amp: 0.5, tau: 0.006, type: 'hp', f: 2500, seed: 321 }); tone(M, sr, { dur: 0.22, f0: 2200, f1: 260, ftau: 0.05, tau: 0.07, amp: 0.8, wave: 'saw' }); tone(M, sr, { dur: 0.2, f0: 1100, f1: 180, ftau: 0.05, tau: 0.06, amp: 0.5 }); lowpass(M, sr, 5000); drive(M, 1.8); const [L, Rr] = room(M, sr, { er: 0.25, wet: 0.12, size: 0.5 }); return finish(L, Rr, 0.7); },
+    charge(sr) { const M = mono(sr, 3.3); tone(M, sr, { dur: 3.25, f0: 220, f1: 2600, ftau: 2.6, tau: 50, atk: 3.0, amp: 0.45, wave: 'tri', trem: 0.35 }); tone(M, sr, { dur: 3.25, f0: 330, f1: 3900, ftau: 2.6, tau: 50, atk: 3.0, amp: 0.15, trem: 0.5 }); return st(M, 0.5); },
+    railShot(sr) { const M = mono(sr, 1.2); burst(M, sr, { dur: 0.02, amp: 1, tau: 0.002, type: 'hp', f: 3000, seed: 331 }); tone(M, sr, { dur: 0.5, f0: 3400, f1: 140, ftau: 0.06, tau: 0.13, amp: 0.8, wave: 'saw' }); burst(M, sr, { dur: 0.5, amp: 0.8, tau: 0.08, atk: 0.001, type: 'lp', f: 5000, f2: 300, ftau: 0.05, seed: 332 }); lowpass(M, sr, 7000); drive(M, 2.4); const [L, Rr] = room(M, sr, { er: 0.35, wet: 0.3, size: 0.8, whp: 400 }); return finish(L, Rr, 0.85); },
+    hum(sr) { // 2 s seamless rotor loop: two slightly different rotors beating, blade buzz and air noise
+      const len = 2, N = Math.round(sr * len), X = Math.round(sr * 0.25), M = new Float32Array(N + X), r = rng(341), bp = new BQ('bp').set(900, 0.8, sr);
+      for (let i = 0; i < N + X; i++) { const t = i / sr; let v = 0; for (const [f, a] of [[170, 0.5], [340, 0.32], [510, 0.18], [680, 0.1], [182.5, 0.42], [365, 0.25], [547.5, 0.12]]) v += a * Math.sin(TAU * f * t); const am = 0.6 + 0.4 * Math.sin(TAU * 170 * t); M[i] = v * 0.3 + bp.run(r()) * 0.9 * am; }
+      const out = new Float32Array(N); for (let i = 0; i < N; i++) out[i] = M[i]; for (let i = 0; i < X; i++) { const k = i / X; out[i] = M[N + i] * (1 - k) + M[i] * k; }
+      lowpass(out, sr, 2600); let m = 1e-9; for (const v of out) m = Math.max(m, Math.abs(v)); for (let i = 0; i < N; i++) out[i] *= 0.55 / m; return [out, Float32Array.from(out)];
+    },
     ui(sr) { const M = mono(sr, 0.06); click(M, sr, 0, [[2300, 0.008, 1], [4100, 0.005, 0.5]], 0.3, 221); return st(M, 0.3); },
     join(sr) { const M = mono(sr, 0.35); click(M, sr, 0, [[1200, 0.05, 1]], 0.35, 231); click(M, sr, 0.08, [[1800, 0.08, 1]], 0.35, 232); return st(M, 0.45); },
   };
@@ -213,7 +231,7 @@
   function plan() {
     const q = [];
     for (const id of ['pistol', 'rifle', 'cannon', 'scatter', 'rail']) for (let v = 0; v < VARS[id]; v++) q.push(['shot_' + id, () => gunshot(E.ac.sampleRate, id, v)]);
-    for (const k of ['hit', 'empty', 'kill', 'head', 'magOut', 'magIn', 'rack', 'beep', 'go', 'hurt', 'swap', 'pin', 'whoosh', 'boom', 'shield', 'block', 'shellIn', 'pump', 'bolt', 'heart', 'pick', 'buy', 'respawn', 'win', 'lose', 'ui', 'join'])
+    for (const k of ['hit', 'empty', 'kill', 'head', 'magOut', 'magIn', 'rack', 'beep', 'go', 'hurt', 'swap', 'pin', 'whoosh', 'boom', 'droneBoom', 'zap', 'hum', 'charge', 'railShot', 'shield', 'block', 'shellIn', 'pump', 'bolt', 'heart', 'pick', 'buy', 'respawn', 'win', 'lose', 'ui', 'join'])
       q.push([k, () => R[k](E.ac.sampleRate)]);
     return q;
   }
@@ -268,6 +286,12 @@
     try { p.cancelScheduledValues(t); p.setValueAtTime(f || 650, t); p.exponentialRampToValueAtTime(20000, t + sec); } catch (e) { }
   }
   const jit = (a) => 1 + (Math.random() * 2 - 1) * a;
+  let H = null;
+  function hum(level, pan) {
+    const ac = E.ac; if (!ac) return;
+    if (!H) { need('hum'); const b = E.B.hum && E.B.hum[0]; if (!b) return; const s = ac.createBufferSource(); s.buffer = b; s.loop = true; const g = ac.createGain(); g.gain.value = 0; let node = g; s.connect(g); if (ac.createStereoPanner) { const p = ac.createStereoPanner(); g.connect(p); node = p; H = { s, g, p }; } else H = { s, g }; node.connect(E.out); s.start(); }
+    const t = ac.currentTime; try { H.g.gain.setTargetAtTime(Math.max(0, Math.min(1, level)) * 0.5, t, 0.08); if (H.p) H.p.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan || 0)), t, 0.08); H.s.playbackRate.setTargetAtTime(0.9 + Math.min(1, level) * 0.25, t, 0.2); } catch (e) { }
+  }
   const RELOAD = {
     pistol: [['magOut', 0.04], ['magIn', 0.55], ['rack', 0.82]],
     cannon: [['magOut', 0.04], ['magIn', 0.55], ['rack', 0.82]],
@@ -305,6 +329,11 @@
     ui() { play('ui', { vol: 0.8 }); },
     ads(on) { play('ui', { vol: 0.55, rate: on ? 0.8 : 0.65 }); },
     join() { play('join'); },
+    droneBoom(pan, vol) { play('droneBoom', { pan, vol: vol ?? 1, rate: jit(0.06) }); },
+    zap(pan, heavy) { play('zap', { pan, vol: 0.8, rate: (heavy ? 0.72 : 1) * jit(0.05) }); },
+    charge(pan) { const s = play('charge', { pan, vol: 0.7 }); return { stop() { try { s && s.stop(); } catch (e) { } } }; },
+    railShot(pan) { play('railShot', { pan }); },
+    hum,
   };
   root.SFX = SFX;
   if (typeof module !== 'undefined' && module.exports) module.exports = SFX;
