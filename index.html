@@ -472,8 +472,31 @@ function whoseShirt(b,cands){const x=b.x+b.w*.3,y=b.y+b.h*.26,w=b.w*.4,h=b.h*.24
   let top=null,ts=0;for(const [r,n] of cnt){const sc=n/(r.h>=1000?150:55);if(sc>ts){ts=sc;top=r}}return ts>=1?top:null}
 function shirtCands(){if(M.prac){const list=P.shirt?[{id:myId,nm:'Your shirt',h:P.shirt.h,hex:P.shirt.hex}]:[];return list.map(r=>({...r,tol:22}))}
   const s=roster.filter(r=>r.h!=null);return s.map(r=>({...r,tol:tolFor(r,s)}))}
-function detectBody(){if(!det||detBusy||vid.readyState<2)return;const now=performance.now();if(now-lastDet<66)return;lastDet=now;detBusy=true;
-  try{const r=det.detectForVideo(vid,now),cands=shirtCands();dets=(r.detections||[]).map(d=>{const b={x:d.boundingBox.originX,y:d.boundingBox.originY,w:d.boundingBox.width,h:d.boundingBox.height};const who=whoseShirt(b,cands);b.pid=who?who.id:null;return b})}catch(e){}detBusy=false}
+// Keep the scanner input small. Shirt sampling, aiming and overlays use native video pixels.
+const detCanvas=document.createElement('canvas'),detCtx=detCanvas.getContext('2d',{alpha:false});
+let detectMs=0,checks=0,checksPerSec=0,checksSince=0;
+function detectBody(intervalMs=qualityStep ? 1000/6 : 125){
+  if(!det||detBusy||vid.readyState<2)return;
+  const now=performance.now(),vw=vid.videoWidth,vh=vid.videoHeight;
+  if(!vw||!vh||now-lastDet<intervalMs)return;
+  detBusy=true;
+  try{
+    const w=Math.min(320,vw),h=Math.max(1,Math.round(vh*w/vw));
+    if(detCanvas.width!==w)detCanvas.width=w;
+    if(detCanvas.height!==h)detCanvas.height=h;
+    detCtx.drawImage(vid,0,0,w,h);
+    lastDet=now;
+    const start=performance.now();
+    const r=det.detectForVideo(detCanvas,now);
+    detectMs=performance.now()-start;
+    checks++;
+    const sx=vw/w,sy=vh/h,cands=shirtCands();
+    dets=(r.detections||[]).map(d=>{
+      const box=d.boundingBox,b={x:box.originX*sx,y:box.originY*sy,w:box.width*sx,h:box.height*sy};
+      const who=whoseShirt(b,cands);b.pid=who?who.id:null;return b
+    })
+  }catch(e){}finally{detBusy=false}
+}
 function vmap(){const vw=vid.videoWidth||1,vh=vid.videoHeight||1,s=Math.max(W/vw,H/vh);return{vw,vh,s,ox:(W-vw*s)/2,oy:(H-vh*s)/2}}
 
 /* flash finder: a light near the crosshair that keeps blinking */
@@ -644,7 +667,7 @@ function setWep(w){if(!P.own[w])w='pistol';M.wep=w;M.ammo=magOf(w);M.rel=0;M.bl=
 function renderFm(){const b=$('fmode'),bu=BURST[M.wep];b.hidden=!bu;if(!bu)return;const on=P.fm[M.wep]==='burst';b.classList.toggle('burst',on);b.querySelector('b').innerHTML='<i></i>'.repeat(on?bu.n:1);b.querySelector('span').textContent=on?'Burst':'Semi';b.setAttribute('aria-label','Fire mode: '+(on?bu.n+'-round burst':'semi-auto')+'. Tap to switch')}
 function toggleFm(k){if(!BURST[k])return;P.fm[k]=P.fm[k]==='burst'?'semi':'burst';save();renderFm();renderArmory();sfx.ui()}
 function setAds(on){on=!!on&&M.mode==='play'&&M.hp>0;if(on!==M.zoom)sfx.ads(on);M.zoom=on;vid.style.transformOrigin=aimX()+'px '+aimY()+'px';vid.style.transform=on?'scale('+GUNS[M.wep].zoom+')':'';hist=[];$('aim').classList.toggle('on',on);GX.ads(on)}
-function enterGame(){$('menu').hidden=true;$('res').hidden=true;$('ms').hidden=false;$('hud').style.display='block';$('gl').classList.add('on');OX=OY=0;GX.heroVisible(false);GX.show(true);GX.lower(false);GX.accent(P.shirt?P.shirt.hex:'#ffc21a');
+function enterGame(){resetQuality(!M.prac);$('menu').hidden=true;$('res').hidden=true;$('ms').hidden=false;$('hud').style.display='block';$('gl').classList.add('on');OX=OY=0;GX.heroVisible(false);GX.show(true);GX.lower(false);GX.accent(P.shirt?P.shirt.hex:'#ffc21a');
   M.mhp=maxHp();Object.assign(M,{hp:M.mhp,k:0,d:0,prot:0,resp:0,shots:0,hits:0,heads:0,earn:0,flash:0,sh:0,shC:0,nades:nadeN(),nadeT:0,pow:0,streak:0,lastTag:0});setWep(P.wep);$('feed').textContent='';msg('');pkCd={};cams=[];lastShot=null;M.spr=0;M.hm=0}
 function begin(cfg,at){if(!camOn)camera();if(cfg.pk)loadQR();if(cfg.det==='body')scanner();
   SB={};for(const r of roster)SB[r.id]={k:0,d:0,hp:100,mhp:100,sh:false,left:false};
@@ -658,7 +681,7 @@ async function practice(){audio();motion();if(!await camera())return;const dm=$(
   M.prac=true;M.cfg={mode:'prac',n:0,det:dm,teams:false,pk:$('pickC').checked};if(M.cfg.pk)loadQR();enterGame();$('opps').style.visibility='hidden';$('mode').textContent='Double-tap to centre aim';M.mode='play';
   msg('Practice',dm==='flash'?'Drag to aim at a phone blinking its flashlight':$('motionC').checked&&mo.on?'Drag to aim · floor reloads · ceiling shields · flick throws':P.shirt?'Drag to aim · your own shirt gets your name tag':'Drag to aim at someone to test the scanner');setTimeout(()=>{if(M.prac)msg('')},3200)}
 function endMatch(won){if(M.mode==='menu')return;M.mode='menu';sfx.heart(false);M.bl=0;M.trig=false;setAds(false);torch(false);$('chip').hidden=true;$('fire').classList.remove('on');
-  $('hud').style.display='none';$('gl').classList.remove('on');GX.show(false);selectTab('play');$('menu').hidden=false;$('scroll').scrollTop=0;
+  $('hud').style.display='none';$('gl').classList.remove('on');GX.show(false);resetQuality(false);selectTab('play');$('menu').hidden=false;$('scroll').scrollTop=0;
   const acc=M.shots?Math.round(M.hits/M.shots*100):0;
   $('eye').textContent=M.prac?'Practice':'Match complete';
   if(M.prac){$('mt').textContent='Practice done';$('res').textContent=`${M.hits} hits · ${acc}% accuracy. Practice earns no points.`}
@@ -691,6 +714,7 @@ function fire(){if(M.mode!=='play'||M.hp<=0||M.rel>0||M.sh>0)return;if(M.cd>0||M
 /* one round; f scales damage (burst follow-up rounds hit a little softer) */
 function shoot(f){const g=GUNS[M.wep];
   M.ammo--;M.shots++;sfx.shot(M.wep);buzz(M.wep==='rail'||M.wep==='scatter'||M.wep==='cannon'?40:12);GX.fire();M.spr=Math.min(34,M.spr+g.spr*(M.zoom?.5:1));
+  if(M.cfg.det==='body')detectBody(40); // Reuse a recent scan, even for burst rounds.
   const t=target();if(!t){if(M.ammo<=0)reload();return}
   let dmg=g.dmg*(1+.1*P.up.dmg)*f;if(M.wep==='scatter'&&!t.flash)dmg*=clamp(t.size*1.5,.4,1.3);if(t.head)dmg*=M.wep==='rail'?2:1.6;if(M.pow>0)dmg*=2;dmg=Math.round(dmg);
   if(M.prac){M.hits++;if(t.head)M.heads++;M.hm=.2;M.hmKill=false;M.hmHead=t.head;t.head?sfx.head():sfx.hit();feed((t.head?'Headshot ':'Hit ')+dmg+(t.pid?' · your shirt':''))}
@@ -831,18 +855,48 @@ function hud(){const c=M.cfg||{},pct=clamp(M.hp/M.mhp*100,0,100);sfx.heart(M.mod
   $('am').textContent=M.ammo;$('amx').textContent='/'+n;$('wn').textContent=M.rel>0?'Reloading':GUNS[M.wep].n+(M.pow>0?' · 2× '+Math.ceil(M.pow)+'s':'');
   $('nadeN').textContent=M.nades;$('nade').disabled=M.nades<=0||M.nadeT>0;
   $('shCd').style.setProperty('--p',M.shC>0&&M.sh<=0?Math.round(M.shC/shCd()*100)+'%':'0%');$('shield').disabled=M.sh>0||M.shC>0}
+// Adapt only multiplayer rendering and detection. Game timers still use the capped dt.
+let qualityStep=0,avgFrameMs=0,slowMs=0,fastMs=0,gunRatio=1.5;
+let skipFrame=false;
+document.addEventListener('visibilitychange',()=>{skipFrame=true});
+function resetQuality(match){
+  qualityStep=avgFrameMs=slowMs=fastMs=0;
+  skipFrame=true;
+  detectMs=checks=checksPerSec=0;checksSince=performance.now();
+  gunRatio=match?1:1.5;GX.quality(gunRatio)
+}
+function trackFrame(ms){
+  if(skipFrame||document.hidden){avgFrameMs=slowMs=fastMs=0;skipFrame=false;return}
+  if(ms<=0)return;
+  avgFrameMs=avgFrameMs?avgFrameMs+(ms-avgFrameMs)*.05:ms;
+  if(M.mode==='menu'||M.prac)return;
+  slowMs=avgFrameMs>22?slowMs+ms:0;
+  fastMs=avgFrameMs<14?fastMs+ms:0;
+  if(slowMs>=2000&&qualityStep<2)qualityStep++;
+  else if(fastMs>=5000&&qualityStep>0)qualityStep--;
+  else return;
+  slowMs=fastMs=0;
+  gunRatio=qualityStep===2 ? 0.75 : 1;GX.quality(gunRatio)
+}
 let lastHud=0,last=performance.now(),lastDbg=0;const DBG=/[?&]debug/.test(location.search);
 let GL2='?';try{GL2=!!document.createElement('canvas').getContext('webgl2')}catch(e){GL2=false}
 if(DBG){const d=document.createElement('div');d.id='dbg';document.body.append(d)}
 function dbg(now){if(!DBG||now-lastDbg<400)return;lastDbg=now;const vv=window.visualViewport;
-  $('dbg').textContent=`inner ${innerWidth}x${innerHeight}\nclient ${document.documentElement.clientWidth}x${document.documentElement.clientHeight}\nvv ${vv?Math.round(vv.width)+'x'+Math.round(vv.height)+' s'+vv.scale.toFixed(2):'-'}\ncanvas ${W}x${H}\norient ${screen.orientation?screen.orientation.type:window.orientation}\naudio ${sfx.state()}\nerr ${errN} ${lastErr.slice(0,120)}\nvideo ${vid.videoWidth}x${vid.videoHeight}\npitch ${Math.round(mo.pitch)} motion ${mo.on}\n3d ${window.G3D?(window.G3D.err||'ok'):'not loaded'} webgl2 ${GL2}`}
+  const elapsed=now-checksSince;
+  if(elapsed>=1000){checksPerSec=checks*1000/elapsed;checks=0;checksSince=now}
+  const fps=avgFrameMs?1000/avgFrameMs:0;
+  $('dbg').textContent=`${fps.toFixed(1)} fps · avg ${avgFrameMs.toFixed(1)} ms
+detectForVideo ${detectMs.toFixed(1)} ms
+step ${qualityStep} · ${checksPerSec.toFixed(1)} checks/s
+inner ${innerWidth}x${innerHeight}\nclient ${document.documentElement.clientWidth}x${document.documentElement.clientHeight}\nvv ${vv?Math.round(vv.width)+'x'+Math.round(vv.height)+' s'+vv.scale.toFixed(2):'-'}\ncanvas ${W}x${H}\norient ${screen.orientation?screen.orientation.type:window.orientation}\naudio ${sfx.state()}\nerr ${errN} ${lastErr.slice(0,120)}\nvideo ${vid.videoWidth}x${vid.videoHeight}\npitch ${Math.round(mo.pitch)} motion ${mo.on}\n3d ${window.G3D?(window.G3D.err||'ok'):'not loaded'} webgl2 ${GL2}`}
 let errN=0,errT=0;function oops(where,e){errN++;const m=(e&&(e.message||e.reason&&e.reason.message||e.reason||e))+'';const st=(e&&e.stack||e&&e.error&&e.error.stack||'').split('\n').slice(0,2).join(' | ');lastErr=where+': '+m+(st?' @ '+st:'');try{console.error(where,e)}catch(_){}const el=$('err');if(el&&performance.now()-errT>1500){errT=performance.now();el.textContent='Glitch caught ('+errN+'): '+lastErr.slice(0,160);el.hidden=false;clearTimeout(el._t);el._t=setTimeout(()=>el.hidden=true,8000)}}
 let lastErr='';addEventListener('error',e=>oops('page',e.error||e));addEventListener('unhandledrejection',e=>oops('promise',e.reason||e));
-function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,Math.max(0,(now-last)/1000)||0);last=now;try{update(dt)}catch(e){oops('update',e)}
+function loop(now){requestAnimationFrame(loop);const frameMs=now-last;const dt=Math.min(.05,Math.max(0,frameMs/1000)||0);last=now;
+try{trackFrame(frameMs)}catch(e){oops('quality',e)}try{update(dt)}catch(e){oops('update',e)}
 try{if(M.mode!=='menu'){if(Math.abs(OX)>W*.42||Math.abs(OY)>H*.36)setAim(OX,OY);GX.aim(aimX()/W*2-1,1-aimY()/H*2)}}catch(e){oops('aim',e)}
 try{draw()}catch(e){oops('draw',e)}try{dbg(now)}catch(e){}if(M.mode!=='menu'&&now-lastHud>100){lastHud=now;try{hud()}catch(e){oops('hud',e)}}}
 try{$('nm').value=localStorage.getItem('neonTagName')||''}catch(e){}
-function init3d(){if(!window.G3D||init3d.done)return;init3d.done=true;GX.game($('gl'));GX.showcase($('heroGl'));GX.hero(P.wep);GX.heroVisible($('menu').hidden?false:!$('t-play').hidden);
+function init3d(){if(!window.G3D||init3d.done)return;init3d.done=true;GX.game($('gl'));GX.quality(gunRatio);GX.showcase($('heroGl'));GX.hero(P.wep);GX.heroVisible($('menu').hidden?false:!$('t-play').hidden);
   setTimeout(()=>{THUMBS=GX.thumbs(Object.keys(GUNS))||{};renderArmory();GX.hero(P.wep)},80);
   if(M.mode!=='menu'){GX.setWeapon(M.wep);GX.show(true);GX.accent(P.shirt?P.shirt.hex:'#ffc21a')}}
 addEventListener('g3d-ready',init3d);
