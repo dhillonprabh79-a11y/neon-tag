@@ -407,7 +407,7 @@ class FPView {
 class Showcase {
   constructor(canvas) {
     this.r = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-    this.r.setClearColor(0x000000, 0); this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.1; this.r.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    this.r.setClearColor(0x000000, 0); this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.1; this.r.setPixelRatio(Math.min(1.5, devicePixelRatio || 1));
     this.scene = new THREE.Scene(); const pm = new THREE.PMREMGenerator(this.r); this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     this.cam = new THREE.PerspectiveCamera(26, 2, 0.1, 50); this.cam.position.set(0, 0.08, 1.35); this.cam.lookAt(0, 0, 0);
     const k = new THREE.DirectionalLight(0xffffff, 2.2); k.position.set(-1.5, 2, 2); this.scene.add(k);
@@ -430,7 +430,7 @@ class Showcase {
   loop(now) {
     requestAnimationFrame(this.loop); if (!this.visible || document.hidden || now - (this.lastR || 0) < 31) return; this.lastR = now;
     const c = this.r.domElement, w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
-    if (c.width !== Math.round(w * this.r.getPixelRatio())) { this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+    if (c.width !== Math.floor(w * this.r.getPixelRatio())) { this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     this.spin += 0.008; this.pivot.rotation.set(0.06, -Math.PI / 2 + Math.sin(this.spin) * 0.5, 0);
     this.r.render(this.scene, this.cam);
   }
@@ -452,6 +452,10 @@ const api = {
   showcase(canvas) { if (!sc) { try { sc = new Showcase(canvas); } catch (e) { api.err = 'hero: ' + (e && e.message || e); throw e; } } return sc; },
   setWeapon(id) { fp && fp.setWeapon(id); },
   show(on) { if (fp) { fp.visible = on; if (on) fp.resize(); } },
+  quality(level) {
+    const ratio = Math.min(level, devicePixelRatio || 1);
+    if (fp && ratio > 0 && fp.r.getPixelRatio() !== ratio) fp.r.setPixelRatio(ratio);
+  },
   resize() { fp && fp.resize(); },
   hero(id) { sc && sc.show(id); }, heroVisible(on) { if (sc) sc.visible = on; },
   fire() { fp && fp.fire(); }, reload(d) { fp && fp.reload(d); }, ads(on) { fp && fp.setADS(on); },
