@@ -612,7 +612,8 @@ function cleanRoster(list){const out=[],used=new Set();for(const r of Array.isAr
 function hello(){if(isHost)hostRoster();else if(hostConn)raw(hostConn,{t:'hi',...rosterMe()})}
 function curCfg(){return{mode:$('modeSel').value,n:+$('numSel').value,det:$('detSel').value,teams:$('teamsSel').value==='teams',pk:$('pickC').checked}}
 function shareCfg(){if(isHost){hostCfg=curCfg();for(const c of gconns.values())raw(c,{t:'cfg',cfg:hostCfg,from:myId});renderRoster()}}
-function hostRoster(){roster=[rosterMe(),...roster.filter(r=>r.id!==myId)];hostCfg=curCfg();
+function hostRoster(){if(myId==='solo')return; // not online yet: the peer's 'open' handler builds the roster
+  roster=[rosterMe(),...roster.filter(r=>r.id!==myId&&r.id!=='solo')];hostCfg=curCfg();
   for(const c of gconns.values())raw(c,{t:'roster',list:roster,cfg:hostCfg,from:myId});renderRoster()}
 function hostRecv(c,m){if(!m||typeof m!=='object')return;m.from=c.peer;
   if(m.t==='hi'){const e=cleanRoster([{...m,id:c.peer}])[0];if(!e)return;const i=roster.findIndex(r=>r.id===c.peer);if(i>=0)roster[i]=e;else roster.push(e);hostRoster();return}
@@ -638,7 +639,8 @@ function leaveSquad(reason){
   const old=peer;peer=null;
   if(inMatch())endMatch(null);
   gconns.clear();hostConn=null;isHost=false;roster=[];myId='solo';hostCfg=null;
-  try{old?.destroy()}catch(e){}
+  // Give a parting 'bye' or 'disband' time to arrive; every handler of the old peer is already inert.
+  if(old)setTimeout(()=>{try{old.destroy()}catch(e){}},400);
   $('qrBox').hidden=true;renderRoster();st(reason)
 }
 async function link(host){
@@ -683,8 +685,8 @@ async function link(host){
     const remove=()=>{
       if(!current()||gconns.get(id)!==c)return;
       waiting.delete(id);gconns.delete(id);
-      roster=roster.filter(r=>r.id!==id);hostRoster();
-      sendTo('all',{t:'left',id});playerLeft(id);syncPause()
+      sendTo('all',{t:'left',id});playerLeft(id); // before the roster drops them, so the feed can still name them
+      roster=roster.filter(r=>r.id!==id);hostRoster();syncPause()
     };
     if(c.leftSquad||(inMatch()&&SB[id]?.left)){remove();return}
     waiting.set(id,setTimeout(remove,REJOIN_MS));
@@ -935,7 +937,7 @@ function fire(){if(pausedAt||M.mode!=='play'||M.hp<=0||M.rel>0||M.sh>0)return;if
 /* one round; f scales damage (burst follow-up rounds hit a little softer) */
 function shoot(f){const g=GUNS[M.wep];
   M.ammo--;M.shots++;sfx.shot(M.wep);buzz(M.wep==='rail'||M.wep==='scatter'||M.wep==='cannon'?40:12);GX.fire();M.spr=Math.min(34,M.spr+g.spr*(M.zoom?.5:1));
-  if(M.cfg.det==='body')detectBody(40); // Reuse a recent scan, even for burst rounds.
+  if(M.cfg.det==='body')detectBody(qualityStep?90:40); // Reuse a recent scan, even for burst rounds.
   const t=target();if(!t){if(M.ammo<=0)reload();return}
   let dmg=g.dmg*(1+.1*P.up.dmg)*f;if(M.wep==='scatter'&&!t.flash)dmg*=clamp(t.size*1.5,.4,1.3);if(t.head)dmg*=M.wep==='rail'?2:1.6;if(M.pow>0)dmg*=2;dmg=Math.round(dmg);
   if(M.prac){M.hits++;if(t.head)M.heads++;M.hm=.2;M.hmKill=false;M.hmHead=t.head;t.head?sfx.head():sfx.hit();feed((t.head?'Headshot ':'Hit ')+dmg+(t.pid?' · your shirt':''))}
@@ -1096,7 +1098,7 @@ function trackFrame(ms){
   avgFrameMs=avgFrameMs?avgFrameMs+(ms-avgFrameMs)*.05:ms;
   if(M.mode==='menu'||M.prac||pausedAt)return;
   slowMs=avgFrameMs>22?slowMs+ms:0;
-  fastMs=avgFrameMs<14?fastMs+ms:0;
+  fastMs=avgFrameMs<18?fastMs+ms:0; // Safari caps pages at 60 fps (16.7 ms), so recover just above that
   if(slowMs>=2000&&qualityStep<2)qualityStep++;
   else if(fastMs>=5000&&qualityStep>0)qualityStep--;
   else return;
