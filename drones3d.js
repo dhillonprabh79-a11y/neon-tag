@@ -298,7 +298,7 @@ class Showcase {
   loop(now) {
     requestAnimationFrame(this.loop); if (!this.visible || document.hidden || now - (this.lastR || 0) < 31) return; const dt = this.lastR ? Math.min(0.05, (now - this.lastR) / 1000) : 0.016; this.lastR = now;
     const c = this.r.domElement, w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
-    if (c.width !== Math.round(w * this.r.getPixelRatio())) { this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+    if (c.width !== Math.floor(w * this.r.getPixelRatio())) { this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     this.t += dt; const d = this.d; d.root.rotation.y = this.t * 0.35; for (let i = 0; i < d.props.length; i++) d.props[i].rotation.z += dt * 40 * (i % 2 ? 1 : -1);
     d.tilt.position.y = d.base + Math.sin(this.t * 1.6) * 0.02; d.tilt.rotation.z = Math.sin(this.t * 0.9) * 0.06;
     this.r.render(this.scene, this.cam);
@@ -318,6 +318,8 @@ const api = {
   show(on) { if (world) { world.visible = on; if (on) world.resize(); } },
   heroVisible(on) { if (show) show.visible = on; },
   view(y, p) { world && world.view(y, p); },
+  quality(level) { if (!world) return; const r = Math.min(level, devicePixelRatio || 1); if (r > 0 && world.r.getPixelRatio() !== r) { world.r.setPixelRatio(r); world.resize(); } },
+  hero() { return show; },
   project(y, p, d, r) { return world ? world.project(y, p, d, r) : null; },
   radius(kind) { return blueprint(kind).r; },
   sync(list) { world && world.sync(list); },
